@@ -13,9 +13,6 @@ namespace impera {
 	
 	
 	static constexpr int CHUNK_SIZE = 256;
-	static constexpr int COUNTRY_BORDER = 1;
-	static constexpr int PROVINCE_BORDER = 2;
-	static constexpr int NO_BORDER = 0;
 	
 	
 	struct MapChunk {
@@ -36,12 +33,8 @@ namespace impera {
 		
 		virtual Color getPixelColor(int x, 
 									int y, 
-									const MapChunk* chunk, 
 									const Province* province, 
-									const WorldStateDataType* map, 
-									int chunkSize,
-									bool hovered,
-									bool selected) const = 0;
+									const WorldStateDataType* map ) const = 0;
 	};
 		
 	class MapChunkManager {
@@ -77,7 +70,7 @@ namespace impera {
 			for (int y = 0; y < m_ChunksY; ++y) {
 				for (int x = 0; x < m_ChunksX; ++x) {
 					spdlog::info("Initialise chunk {}", y * m_ChunksX + x);
-								auto& c = m_Chunks[y * m_ChunksX + x];
+					auto& c = m_Chunks[y * m_ChunksX + x];
 					c.x = x;
 					c.y = y;
 					c.pixelBuffer.resize(
@@ -125,7 +118,7 @@ namespace impera {
 		}
 		
 		template<class T>
-		void rebuildChunk(T* map, MapChunk* chunk, Province* hovered, Province* selected, MapModeRenderer<T>* renderer) {
+		void rebuildChunk(T* map, MapChunk* chunk, MapModeRenderer<T>* renderer) {
 			if( !map || !chunk || !renderer) {
 				return;
 			}
@@ -140,13 +133,10 @@ namespace impera {
 						const std::size_t index = size_t(worldY) * map->getWidth() + worldX;
 						const ProvinceId provinceId = map->getProvinceIds()[index];
 						const Province* province = map->getProvince(provinceId);
-						color = renderer->getPixelColor(x,y,
-															   chunk, 
-															   province,
-															   map, 
-															   CHUNK_SIZE,
-															   province == hovered,
-															   province == selected);
+						color = renderer->getPixelColor(	worldX,worldY,
+															province,
+															map );
+															
 					}
 					const std::size_t pixelIndex = (std::size_t(y) * CHUNK_SIZE + x) * 4;
 					chunk->pixelBuffer[pixelIndex + 0] = color.r;

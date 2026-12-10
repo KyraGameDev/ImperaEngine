@@ -29,20 +29,35 @@ namespace impera {
 		float maxX, maxY;
 		std::unordered_set<int> chunks;
 	};
-	
 
+	using MapRegionId = uint16_t;
+	
+	struct MapRegion {
+		MapRegionId id;
+		float minX, minY;
+		float maxX, maxY;
+		std::unordered_set<int> chunks;
+	};
+	
 	class Map {
 		
 		int m_Width = 0;
 		int m_Height = 0;
+		
 		std::vector<ProvinceId> m_ProvinceIds;
 		std::vector<Province> m_Provinces;
 		std::vector<Country> m_Countries;
+		std::vector<MapRegion> m_Regions;
+		std::vector<MapRegionId> m_RegionIds;
 		
 		public:
 		
 		int getWidth() const;
 		int getHeight() const;
+		
+		void setRegionId(std::size_t index, MapRegionId id) {
+		
+		}
 		
 		void setProvinceId( std::size_t index, ProvinceId id);
 		

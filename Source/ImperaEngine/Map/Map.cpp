@@ -20,6 +20,7 @@ namespace impera {
 		m_Width = width;
 		m_Height = height;
 		m_ProvinceIds.resize(width*height);
+		m_RegionIds.resize(width*height);
 	}
 		
 	void Map::addCountry(const Country& country) {

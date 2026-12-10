@@ -16,21 +16,11 @@
 
 namespace impera {
 
-	template<class T>
+		
 	class GameState {
-	
-		bool m_ShouldDrawMap = true;
 	
 		protected:
 		
-		void shouldDrawMap(bool value) {
-			m_ShouldDrawMap = value;
-		}
-	
-		template<class MapModeType>
-		void setActiveMapMode() {
-		
-		}
 		
 		template<class GameStateType>
 		void changeGameState() {
@@ -39,57 +29,20 @@ namespace impera {
 		
 		public:
 		
-		virtual bool onInit(T& worldData) = 0;
+		virtual bool onInit() = 0;
 		virtual void onEvent(const SDL_Event& event) = 0;
-		virtual void onUpdate(T& worldData) = 0;
-		
-		bool drawMapEnabled() const {
-			return m_ShouldDrawMap;
-		}
-			
+		virtual void onUpdate() = 0;
+		virtual void onDraw(SDL_Renderer* renderer) = 0;
+
 	};
 	
+	class DataContainer {
+		
+		public:
+		virtual ~DataContainer() = default;
 	
+	};
 	
-	[[maybe_unused]] static bool isProvinceBorder(ProvinceId provinceId, int x, int y, const Map* map) {
-		for (int dx = -2; dx <= 2; ++dx) {
-			for (int dy = -2; dy <= 2; ++dy) {
-				if (dx == 0 && dy == 0) {
-					continue;
-				}
-				if (dx * dx + dy * dy > 4) {
-					continue;
-				}
-				auto pid = map->getProvinceId(x + dx, y + dy);
-				if (pid != -1 && pid != provinceId) {
-					return true;
-				}
-			}
-		}
-		return false;
-	}
-	
-	
-	[[maybe_unused]] static bool isCountryBorder(const Country* country, int x, int y, const Map* map) {
-		for (int dx = -4; dx <= 4; ++dx) {
-			for (int dy = -4; dy <= 4; ++dy) {
-				if (dx == 0 && dy == 0) {
-					continue;
-				}
-				if (dx * dx + dy * dy > 16) {
-					continue;
-				}
-				const Country* c = map->getCountryByPixel(x + dx, y + dy);
-				if (c != country) {
-					return true;
-				}
-			}
-		}
-		return false;
-	}
-	
-	
-	template<class T>
 	class ImperaEngine {
 	
 		SDL_Window* m_Window = nullptr;
@@ -97,15 +50,10 @@ namespace impera {
 		
 		std::string m_Title = "ImperaEngine";
 		
-		std::shared_ptr<GameState<T>> m_ActiveGameState = nullptr;
+		std::shared_ptr<GameState> m_ActiveGameState = nullptr;
 		
-		std::unordered_map<std::type_index, std::unique_ptr<MapModeRenderer<T>>> m_MapModeRenderers;
-		MapModeRenderer<T>* m_ActiveMapModeRenderer = nullptr;
-		
-		std::function<bool(ProvinceId, int, int, const Map*)> m_ProvinceBorderCheckFunc = &isProvinceBorder;
-		
-		std::function<bool(const Country*, int, int, const Map*)> m_CountryBorderCheckFunc = &isCountryBorder;
-		
+		std::unordered_map<std::type_index, std::unique_ptr<DataContainer>> m_DataContainers;
+	
 		public:
 		~ImperaEngine() {
 			SDL_DestroyRenderer(m_Renderer);
@@ -113,36 +61,29 @@ namespace impera {
 			SDL_Quit();
 		}
 		
+		template<class T>
+		void registerDataContainer() {
+			auto id = std::type_index(typeid(T));
+			m_DataContainers[id] = std::make_unique<T>();
+		}
+		
+		template<class T>
+		T* getDataContainer() {
+			auto id = std::type_index(typeid(T));
+			auto it = m_DataContainers.find(id);
+			if(it == m_DataContainers.end()) {
+				return nullptr;
+			}
+			return static_cast<T*>(it->second.get());
+		}
+		
 		template<class GameStateType>
 		void setActiveGameState() {
 			m_ActiveGameState = std::make_unique<GameStateType>();
 		}
 		
-		template<class MapModeRendererType>
-		bool setDefaultMapModeRenderer() {
-			auto it = m_MapModeRenderers.find( std::type_index( typeid(MapModeRendererType) ) );
-			if(it == m_MapModeRenderers.end()) {
-				return false;
-			}
-			m_ActiveMapModeRenderer = it->second.get();
-			return true;
-		}
-		
-		template<class MapModeRendererType>
-		void registerMapModeRenderer() {
-			m_MapModeRenderers[ std::type_index(typeid(MapModeRendererType)) ] = std::make_unique<MapModeRendererType>();
-		}
-		
 		void setTitle(const std::string& title) {
 			m_Title = title;
-		}
-		
-		void setProvinceBorderCheckFunction( std::function<bool(ProvinceId, int, int, const Map*)> func ) {
-			m_ProvinceBorderCheckFunc = func;
-		}
-		
-		void setCountryBorderCheckFunction( std::function<bool(const Country*, int, int, const Map*)> func ) {
-			m_CountryBorderCheckFunc = func;
 		}
 		
 		int run(int argc, char** argv) {
@@ -171,53 +112,13 @@ namespace impera {
 				spdlog::error("Failed to create SDL_Renderer: {}", SDL_GetError());
 				return -3;
 			}
-				
 			
-			impera::JsonFile json;
-			if(!json.open("./Data/Map/ColorToProvince.json")) {
-				spdlog::error("Failed to load ColorToProvince.json");
-				return -3;
-			}
-
-			std::unordered_map<uint32_t, ProvinceId> colorToProvinceMap;
-
-			if (json.contains("Entries")) {
-				for (const auto& entry : json["Entries"]) {
-					if (entry.contains("Color") && entry.contains("Id")) {
-						const auto color = entry["Color"].get<uint32_t>();
-						const auto provinceId = entry["Id"].get<impera::ProvinceId>();
-						colorToProvinceMap[color] = provinceId;
-					}
-				}
-			}
-						
-			T map;
 			if(m_ActiveGameState) {
-				m_ActiveGameState->onInit(map);
+				m_ActiveGameState->onInit();
 			}
-				
-			spdlog::info("Compile Map");
-			impera::MapCompiler mapCompiler;
-			if(!mapCompiler.compile("./Data/Map/Map.bmp", colorToProvinceMap, map)) {
-				spdlog::error("Failed to compile map");
-				return -4;
-			}
-			
-			spdlog::info("Create Impera::MapRenderer");
-			impera::MapRenderer<T> mapRenderer;
-			if(!mapRenderer.init(&map)) {
-				spdlog::error("Failed to intialise Impera::MapRenderer");
-				return -4;
-			}
-			mapRenderer.updateBorders(&map, m_ProvinceBorderCheckFunc, m_CountryBorderCheckFunc); 
-			
-				
-			spdlog::info("Create Impera::Camera");
-			impera::Camera camera;
-					
+								
 			bool isOpen = true;
 			SDL_Event event;
-			float zoomFactor = 1.f;
 			while(isOpen && m_ActiveGameState) {
 				auto gameState = m_ActiveGameState;
 				while(SDL_PollEvent(&event)) {
@@ -225,51 +126,13 @@ namespace impera {
 						case SDL_EVENT_QUIT:
 							isOpen = false;
 						break;
-						case SDL_EVENT_MOUSE_MOTION:
-						{	
-							if(m_ActiveGameState->drawMapEnabled()) {
-								impera::Province* tmp = map.getProvince( camera.screenToWorld(event.motion.x, event.motion.y) );
-								mapRenderer.setHoveredProvince( tmp );
-							}
-						}
-						break;
-						case SDL_EVENT_KEY_DOWN:
-							if(m_ActiveGameState->drawMapEnabled()) {
-								if(event.key.key == SDLK_UP) {
-									camera.y -= 15.0f;
-								} else if( event.key.key == SDLK_DOWN) {
-									camera.y += 15.0f;
-								} else if( event.key.key == SDLK_LEFT) {
-									camera.x -= 15.0f;
-								} else if( event.key.key == SDLK_RIGHT) {
-									camera.x += 15.0f;
-								}
-							}
-						break;
-						case SDL_EVENT_MOUSE_WHEEL:
-							if(m_ActiveGameState->drawMapEnabled()) {
-								if(event.wheel.y > 0) {
-									zoomFactor += 0.05;
-								} else {
-									zoomFactor -= 0.05;
-								}
-								camera.zoomAt( event.wheel.mouse_x, event.wheel.mouse_y, zoomFactor);
-							}
-						break;
-						case SDL_EVENT_MOUSE_BUTTON_DOWN:
-						if(m_ActiveGameState->drawMapEnabled()) {
-							mapRenderer.selectProvince();						
-						}
-						break;
 					}
 					m_ActiveGameState->onEvent(event);
 				}
-				SDL_RenderClear(m_Renderer);
-				if(m_ActiveGameState->drawMapEnabled()) {
-					mapRenderer.draw(m_Renderer, camera, m_ActiveMapModeRenderer);
-				}
+				m_ActiveGameState->onUpdate();
+				m_ActiveGameState->onDraw(m_Renderer);
 				SDL_RenderPresent(m_Renderer);
-				m_ActiveGameState->onUpdate(map);
+				SDL_RenderClear(m_Renderer);
 			}
 			spdlog::info("Finished");
 			return 0;

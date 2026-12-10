@@ -7,7 +7,7 @@
 
 #include <SDL3/SDL.h>
 #include <cmath>
-
+#include <iostream>
 
 
 namespace impera {
@@ -18,39 +18,6 @@ namespace impera {
 		T* m_Map = nullptr;
 		
 		MapChunkManager m_MapChunkManager;
-		
-		Province* m_HoveredProvince = nullptr;
-		Province* m_SelectedProvince = nullptr;
-		
-		// TODO: THIS SHOULD BE IMPLEMENTED BY A MAPCHUNKPROCESSOR
-		void calculateBorders( MapChunk* chunk, const T* map, 
-							   std::function<bool(ProvinceId, int, int, const Map*)> provinceBorderCheckFunc,
-							   std::function<bool(const Country*, int, int, const Map*)> countryBorderCheckFunc
-							   ) {
-			const int startX = chunk->x * CHUNK_SIZE;
-			const int startY = chunk->y * CHUNK_SIZE;
-			for(int y = 0; y < CHUNK_SIZE; ++y) {
-				for(int x = 0; x < CHUNK_SIZE; ++x) {
-					const int worldX = startX + x;
-					const int worldY = startY + y;
-					if(worldX < map->getWidth() && worldY < map->getHeight()) {
-						const std::size_t index = size_t(worldY) * map->getWidth() + worldX;
-						const ProvinceId provinceId = map->getProvinceIds()[index];
-						const Province* province = map->getProvince(provinceId);
-						if(province) {
-							const Country* country = map->getCountry(province->owner);
-							if(countryBorderCheckFunc(country, worldX, worldY, map)) {
-								chunk->borderBuffer[y * CHUNK_SIZE + x] = COUNTRY_BORDER;
-							}else if(provinceBorderCheckFunc(provinceId,worldX, worldY, map)) {
-								chunk->borderBuffer[y * CHUNK_SIZE + x] = PROVINCE_BORDER;
-							} else {
-								chunk->borderBuffer[y * CHUNK_SIZE + x] = NO_BORDER;
-							}
-						}
-					}
-				}
-			}
-		}
 		
 		public:
 						
@@ -79,55 +46,14 @@ namespace impera {
 		}
 
 		
-		void updateBorders( const T* map, std::function<bool(ProvinceId, int, int, const T*)> provinceBorderCheckFunc, std::function<bool(const Country*, int, int, const T*)> countryBorderCheckFunc) {
-			for(auto& chunk : m_MapChunkManager.getChunks()) {
-				calculateBorders( &chunk, map, provinceBorderCheckFunc, countryBorderCheckFunc);			
-			}
-		}
-
-		
-		void setHoveredProvince(Province* province) {
-			if(province == m_HoveredProvince) {
+		void setRegionDirty( Province* province ) {
+			if(!province) {
 				return;
 			}
-			if(m_HoveredProvince && m_HoveredProvince->enabled) {
-				for(auto& chunk : m_HoveredProvince->chunks) {
-					impera::MapChunk* ch = m_MapChunkManager.getChunk( chunk );
-					if(ch) {
-						ch->dirty = true;
-					}
-				}
-			}
-			m_HoveredProvince = province;
-			if(m_HoveredProvince && m_HoveredProvince->enabled) {
-				for(auto& chunk : m_HoveredProvince->chunks) {
-					impera::MapChunk* ch = m_MapChunkManager.getChunk( chunk );
-					if(ch) {
-						ch->dirty = true;
-					}
-				}
-			}
-		}
-			
-		void selectProvince() {
-			if(m_HoveredProvince == m_SelectedProvince) {
-				return;
-			}
-			if(m_SelectedProvince && m_SelectedProvince->enabled) {
-				for(auto& chunk : m_SelectedProvince->chunks) {
-					impera::MapChunk* ch = m_MapChunkManager.getChunk( chunk );
-					if(ch) {
-						ch->dirty = true;
-					}
-				}
-			}
-			m_SelectedProvince = m_HoveredProvince;
-			if(m_SelectedProvince && m_SelectedProvince->enabled) {
-				for(auto& chunk : m_SelectedProvince->chunks) {
-					impera::MapChunk* ch = m_MapChunkManager.getChunk( chunk );
-					if(ch) {
-						ch->dirty = true;
-					}
+			for(auto& chunk : province->chunks) {
+				impera::MapChunk* ch = m_MapChunkManager.getChunk( chunk );
+				if(ch) {
+					ch->dirty = true;
 				}
 			}
 		}
@@ -149,10 +75,9 @@ namespace impera {
 						continue;
 					}
 					if(chunk->dirty) {
-						m_MapChunkManager.rebuildChunk<T>(m_Map, chunk, m_HoveredProvince, m_SelectedProvince, mapModeRenderer);
+						m_MapChunkManager.rebuildChunk<T>(m_Map, chunk, mapModeRenderer);
 						m_MapChunkManager.uploadChunk(renderer, chunk);
 					}
-						
 					SDL_FRect destination {
 						float(cx * CHUNK_SIZE),
 						float(cy * CHUNK_SIZE),

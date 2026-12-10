@@ -25,6 +25,10 @@ namespace impera {
 			return {(wx-x) * zoom, (wy-y) * zoom };
 		}
 		
+		float getZoom() const {
+			return zoom;
+		}
+		
 		void zoomAt(float sx, float sy, float factor) {
 			const auto before = screenToWorld(sx, sy);
 			zoom = factor;
